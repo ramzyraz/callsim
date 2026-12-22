@@ -114,6 +114,10 @@ export function startRestServer(engine: Engine, options: ResolvedOptions, timeli
         response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }).end(uiAsset('voice-sdk.js'));
         return;
       }
+      if (url.pathname === '/_callsim/sdk/voice-sdk.global.js') {
+        response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }).end(readFileSync(new URL('./ui/voice-sdk.global.js', import.meta.url), 'utf8'));
+        return;
+      }
       const deviceStream = /^\/_callsim\/devices\/([^/]+)\/events$/.exec(url.pathname);
       if (deviceStream && extras?.openDeviceStream) {
         const identity = decodeURIComponent(deviceStream[1] as string);

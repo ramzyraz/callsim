@@ -30,6 +30,7 @@
       "default": "./dist/index.js"
     },
     "./voice-sdk": "./dist/ui/voice-sdk.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./voice-sdk.global": "./dist/ui/voice-sdk.global.js"
   }
 }

@@ -341,3 +341,38 @@ describe('voice SDK stand-in: outbound connect', () => {
     await expect(bob.connect({ params: { To: '+45' } })).rejects.toMatchObject({ code: 31000 });
   });
 });
+
+describe('voice SDK stand-in: plain script build (window.Twilio.Device)', () => {
+  beforeEach(() => startSim());
+
+  it('runs as a classic script with no module syntax and reads the simulator URL from data-callsim-url', async () => {
+    const { buildGlobal } = await import('../scripts/global-build.mjs');
+    const { readFileSync } = await import('node:fs');
+    const { runInNewContext, Script } = await import('node:vm');
+    const code = buildGlobal(readFileSync(new URL('../src/ui/voice-sdk.js', import.meta.url), 'utf8'));
+    expect(() => new Script(code)).not.toThrow();
+    const sandbox: any = { fetch, EventSource: NodeEventSource, URL, atob, btoa, console, setTimeout, clearTimeout, setInterval, clearInterval, TextDecoder, AbortController, document: { currentScript: { src: 'chrome-extension://abc/twilio.min.js', dataset: { callsimUrl: sim.url } } } };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code, sandbox);
+    const { Device: GlobalDevice, Call, TwilioError } = sandbox.Twilio;
+    expect(typeof GlobalDevice).toBe('function');
+    expect(typeof Call).toBe('function');
+    expect(typeof TwilioError).toBe('function');
+
+    const bob = new GlobalDevice(token('bob'), { logLevel: 1, codecPreferences: ['opus', 'pcmu'] });
+    devices.push(bob);
+    const errors: unknown[] = [];
+    bob.on('error', (err: unknown) => errors.push(err));
+    await bob.register();
+    const incoming = new Promise<any>((resolve) => bob.on('incoming', resolve));
+    await sim.dial({ from: CALLER, to: NUMBER });
+    const call = await incoming;
+    const ended = new Promise<void>((resolve) => call.on('disconnect', () => resolve()));
+    await call.accept();
+    expect(call.status()).toBe('open');
+    call.disconnect();
+    await ended;
+    bob.updateToken(token('bob'));
+    expect(errors).toEqual([]);
+  });
+});

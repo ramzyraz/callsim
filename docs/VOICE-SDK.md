@@ -62,3 +62,14 @@ Supported `<Dial>` targets: `<Conference>`, `<Number>` (rings the simulated exte
 ## Control routes
 
 `GET/POST /_callsim/devices`, `DELETE /_callsim/devices/:id`, `POST .../:id/token`, `.../:id/fire`, `.../:id/expire-token`, `.../:id/ring` (demo call), `.../:id/calls/:sid/{accept,reject,disconnect,mute,digits}`, SSE `GET .../:id/events`, `POST /_callsim/voice/tokens`.
+
+## Plain script build (`window.Twilio.Device`)
+
+Apps that load the real SDK with a plain `<script>` tag (for example `twilio.min.js` in a browser extension or a static page) can swap in `voice-sdk.global.js`. It is a classic script with no module syntax and sets `window.Twilio` to `{ Device, Call, TwilioError }`, the same shape as the real UMD bundle.
+
+- File: `dist/ui/voice-sdk.global.js` (package export `@callsim/twilio/voice-sdk.global`), also served at `/_callsim/sdk/voice-sdk.global.js`.
+- Where the simulator is, first match wins: `new Device(token, { callsimUrl })`, `data-callsim-url="http://127.0.0.1:4010"` on the script tag, `globalThis.__CALLSIM_URL__` set before the script loads, `localStorage 'callsim.url'`, the origin the script was served from, then `http://127.0.0.1:4010`. Use an absolute URL when the page is not served by callsim (for example `chrome-extension://`).
+- Tokens are not fetched by callsim: your app gets its token the way it always does and passes it to `new Device(token, options)`. Options the real SDK takes (`logLevel`, `codecPreferences`, ...) are accepted and ignored.
+- Allow the page's origin: control requests from a browser page are refused unless its origin is `localhost` or listed. Start callsim with `--allow-origin chrome-extension://<extension-id>` (repeatable), or set `allowedOrigins` in the options. The simulator's host stays loopback, so only the origin needs allowing.
+- Extensions also need permission to reach the simulator, for example `http://127.0.0.1:4010/*` in the manifest's `host_permissions` and, for pages with a strict content security policy, in `connect-src`.
+
