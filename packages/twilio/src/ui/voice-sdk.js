@@ -205,6 +205,71 @@ Call.State = { Closed: 'closed', Connecting: 'connecting', Open: 'open', Pending
 Call.CancellationReason = {};
 Call.Error = {};
 
+class OutputDeviceSet {
+  constructor() {
+    this._ids = new Set(['default']);
+  }
+  set(ids) {
+    this._ids = new Set(Array.isArray(ids) ? ids : [ids]);
+    return Promise.resolve();
+  }
+  get() {
+    return new Set(this._ids);
+  }
+  test() {
+    return Promise.resolve();
+  }
+}
+
+class AudioHelper extends Emitter {
+  constructor() {
+    super();
+    this._sounds = { incoming: true, outgoing: true, disconnect: true };
+    this._inputDevice = null;
+    this.speakerDevices = new OutputDeviceSet();
+    this.ringtoneDevices = new OutputDeviceSet();
+    this.availableInputDevices = new Map();
+    this.availableOutputDevices = new Map();
+    this.isOutputSelectionSupported = true;
+    this.isVolumeSupported = false;
+    this.inputStream = null;
+    this.audioConstraints = null;
+  }
+  _sound(name, enabled) {
+    if (enabled === undefined) return this._sounds[name];
+    this._sounds[name] = Boolean(enabled);
+    return this;
+  }
+  incoming(enabled) {
+    return this._sound('incoming', enabled);
+  }
+  outgoing(enabled) {
+    return this._sound('outgoing', enabled);
+  }
+  disconnect(enabled) {
+    return this._sound('disconnect', enabled);
+  }
+  get inputDevice() {
+    return this._inputDevice;
+  }
+  setInputDevice(deviceId) {
+    this._inputDevice = deviceId ? { deviceId, label: String(deviceId), kind: 'audioinput', groupId: '' } : null;
+    return Promise.resolve();
+  }
+  unsetInputDevice() {
+    this._inputDevice = null;
+    return Promise.resolve();
+  }
+  setAudioConstraints(constraints) {
+    this.audioConstraints = constraints || null;
+    return Promise.resolve();
+  }
+  unsetAudioConstraints() {
+    this.audioConstraints = null;
+    return Promise.resolve();
+  }
+}
+
 export class Device extends Emitter {
   constructor(token, options = {}) {
     super();
@@ -217,6 +282,7 @@ export class Device extends Emitter {
     this._early = new Map();
     this.identity = options.identity || decodeIdentity(token);
     this.edge = options.edge ?? null;
+    this._audio = new AudioHelper();
   }
 
   get state() {
@@ -241,7 +307,7 @@ export class Device extends Emitter {
     return '@twilio/voice-sdk';
   }
   get audio() {
-    return null;
+    return this._audio;
   }
 
   _fail(code, message) {

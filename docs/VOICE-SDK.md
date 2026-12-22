@@ -37,7 +37,7 @@ Statics: `Call.Codec`, `Call.State`, `Device.State`, `Device.EventName`, `Device
 
 ## Not emulated
 
-audio device APIs, real media, `Call.sendMessage`, edge failover, `closeProtection`, `allowIncomingWhileBusy`, `Call.postFeedback` (no-op), reconnect states. `sendDigits` and `mute` are recorded in the timeline only.
+real media and audio devices (`device.audio` exists and accepts every call, but does nothing: sound toggles are remembered, device lists are empty, and `speakerDevices.set()` / `setInputDevice()` only store the choice), `Call.sendMessage`, edge failover, `closeProtection`, `allowIncomingWhileBusy`, `Call.postFeedback` (no-op), reconnect states. `sendDigits` and `mute` are recorded in the timeline only.
 
 ## Outbound calls (`Device.connect`)
 

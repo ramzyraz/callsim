@@ -375,4 +375,47 @@ describe('voice SDK stand-in: plain script build (window.Twilio.Device)', () => 
     bob.updateToken(token('bob'));
     expect(errors).toEqual([]);
   });
+
+  it('exposes device.audio like the real SDK so apps that configure audio do not throw', async () => {
+    const { buildGlobal } = await import('../scripts/global-build.mjs');
+    const { readFileSync } = await import('node:fs');
+    const { runInNewContext } = await import('node:vm');
+    const code = buildGlobal(readFileSync(new URL('../src/ui/voice-sdk.js', import.meta.url), 'utf8'));
+    const sandbox: any = { fetch, EventSource: NodeEventSource, URL, atob, btoa, console, setTimeout, clearTimeout, setInterval, clearInterval, TextDecoder, AbortController, document: { currentScript: { src: 'chrome-extension://abc/twilio.min.js', dataset: { callsimUrl: sim.url } } } };
+    sandbox.globalThis = sandbox;
+    runInNewContext(code, sandbox);
+    const device = new sandbox.Twilio.Device(token('bob'));
+    const audio = device.audio;
+    expect(audio).toBeTruthy();
+    expect(audio).toBe(device.audio);
+
+    expect(audio.incoming(false)).toBe(audio);
+    expect(audio.incoming()).toBe(false);
+    expect(audio.outgoing(false)).toBe(audio);
+    expect(audio.disconnect(false)).toBe(audio);
+    expect(audio.outgoing()).toBe(false);
+    expect(audio.disconnect()).toBe(false);
+
+    expect(audio.inputDevice).toBeNull();
+    await audio.setInputDevice('mic-1');
+    expect(audio.inputDevice.deviceId).toBe('mic-1');
+    await audio.unsetInputDevice();
+    expect(audio.inputDevice).toBeNull();
+
+    await audio.speakerDevices.set(['spk-1', 'spk-2']);
+    expect([...audio.speakerDevices.get()]).toEqual(['spk-1', 'spk-2']);
+    await audio.ringtoneDevices.set(['spk-1']);
+    expect(Object.prototype.toString.call(audio.ringtoneDevices.get())).toBe('[object Set]');
+
+    expect(Object.prototype.toString.call(audio.availableInputDevices)).toBe('[object Map]');
+    expect(Object.prototype.toString.call(audio.availableOutputDevices)).toBe('[object Map]');
+    expect(audio.isOutputSelectionSupported).toBe(true);
+    expect(audio.isVolumeSupported).toBe(false);
+
+    const handler = () => undefined;
+    expect(audio.on('deviceChange', handler)).toBe(audio);
+    expect(audio.addListener('deviceChange', handler)).toBe(audio);
+    expect(audio.removeListener('deviceChange', handler)).toBe(audio);
+    expect(audio.removeAllListeners()).toBe(audio);
+  });
 });
