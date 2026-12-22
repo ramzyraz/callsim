@@ -19,6 +19,7 @@ Stateless mocks (Prism on Twilio's OpenAPI spec, canned-response servers) return
 - **Failure injection:** drop, delay, duplicate or fail any webhook, on demand or at random.
 - **Recording and transcription:** recording callbacks, downloadable placeholder media, voicemail and live transcription events. See [docs/RECORDING.md](docs/RECORDING.md).
 - **Browser softphone:** a stand-in for `@twilio/voice-sdk`, so an app's own web softphone runs against the simulator. See [docs/VOICE-SDK.md](docs/VOICE-SDK.md).
+- **Stable API:** a small, documented public surface with a version number. See [docs/API.md](docs/API.md).
 - **No code changes needed:** a proxy mode redirects an unmodified app's `api.twilio.com` calls to the simulator. Verified with the Node SDK; other languages' settings are documented but untested. See [docs/REDIRECT-APPS.md](docs/REDIRECT-APPS.md).
 - **Live dashboard:** `/_callsim/ui`, also an embeddable `<callsim-panel>` web component.
 - **Virtual clock:** run long scenarios in milliseconds.

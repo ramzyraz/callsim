@@ -1,5 +1,5 @@
 export { createTwilioSim, TwilioSim, type NumberConfig } from './sim.js';
-export { Engine, RestError } from './engine.js';
+export { SIM_API_VERSION, type CallInfo, type ConferenceInfo, type ParticipantInfo } from './api.js';
 export { startProxy, ensureCa, defaultCaDir, type CallsimProxy, type ProxyOptions } from './proxy.js';
 export { DeviceHub, decodeToken } from './devices.js';
 export { SimPhone, CallerPhone, ExternalPhone } from './phones.js';

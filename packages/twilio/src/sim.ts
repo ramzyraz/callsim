@@ -8,6 +8,7 @@ import { Webhooks } from './webhooks.js';
 import { DeviceHub } from './devices.js';
 import { startProxy, type CallsimProxy } from './proxy.js';
 import type { FaultInput, FaultRule } from './faults.js';
+import { callInfo, conferenceInfo, type CallInfo, type ConferenceInfo } from './api.js';
 import { FIELDS, applyValues, flattenNested, readValues, toNested } from './config.js';
 
 export interface NumberConfig {
@@ -46,6 +47,24 @@ export class TwilioSim {
     const phone = new SimPhone(this.engine, this.engine.options, identity, settings);
     this.engine.phones.set(identity, phone);
     return phone;
+  }
+
+  calls(): CallInfo[] {
+    return [...this.engine.calls.values()].map(callInfo);
+  }
+
+  call(sid: string): CallInfo | null {
+    const call = this.engine.calls.get(sid);
+    return call ? callInfo(call) : null;
+  }
+
+  conferences(): ConferenceInfo[] {
+    return [...this.engine.conferences.values()].map(conferenceInfo);
+  }
+
+  conference(name: string): ConferenceInfo | null {
+    const conference = this.engine.conferencesByName.get(name);
+    return conference ? conferenceInfo(conference) : null;
   }
 
   configureNumber(e164: string, config: NumberConfig): void {
