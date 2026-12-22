@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>callsim embed demo</title>
+    <style>
+      body { margin:0; font:14px/1.5 system-ui,sans-serif; background:#f4f5f7; color:#1b1f27; }
+      header { background:#fff; border-bottom:1px solid #dfe3ea; padding:14px 24px; font-weight:650; }
+      main { display:grid; grid-template-columns: 1fr 380px; gap:24px; padding:24px; max-width:1100px; margin:0 auto; }
+      .card { background:#fff; border:1px solid #dfe3ea; border-radius:12px; padding:18px; }
+      .card h2 { margin:0 0 8px; font-size:15px; }
+      .skeleton { height:12px; background:#eceff4; border-radius:6px; margin:10px 0; }
+      @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <header>Your app (demo) &middot; the simulator is embedded on the right and as a floating widget</header>
+    <main>
+      <div class="card">
+        <h2>Your application</h2>
+        <p>Compact mode keeps only what matters on screen: who is ringing, active calls, a quick dial, and the last event. Press the expand arrow for the full dashboard as an overlay.</p>
+        <div class="skeleton"></div><div class="skeleton" style="width:80%"></div><div class="skeleton" style="width:60%"></div>
+        <pre>&lt;script src=".../_callsim/ui/panel.js"&gt;&lt;/script&gt;
+&lt;callsim-panel mode="compact" src="..."&gt;&lt;/callsim-panel&gt;
+
+&lt;!-- or docked bottom-right, collapsible --&gt;
+&lt;callsim-panel mode="compact" floating collapsed&gt;&lt;/callsim-panel&gt;</pre>
+      </div>
+      <div><callsim-panel mode="compact"></callsim-panel></div>
+    </main>
+    <callsim-panel mode="compact" floating collapsed></callsim-panel>
+    <script src="/_callsim/ui/panel.js"></script>
+  </body>
+</html>

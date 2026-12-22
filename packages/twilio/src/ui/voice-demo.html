@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>callsim - browser softphone demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #0f1419; color: #e6e9ee; display: grid; place-items: start center; padding: 32px 12px; }
+  main { width: 100%; max-width: 420px; background: #171d25; border: 1px solid #2a3340; border-radius: 12px; padding: 16px; }
+  h1 { font-size: 15px; margin: 0 0 4px; } p.hint { margin: 0 0 12px; color: #8a96a6; font-size: 12px; }
+  .row { display: flex; gap: 8px; margin: 8px 0; align-items: center; } input { flex: 1; background: #0f1419; border: 1px solid #2a3340; color: inherit; border-radius: 6px; padding: 6px 8px; }
+  button { background: #2b6cff; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; } button.secondary { background: #2a3340; } button.danger { background: #d64545; } button:disabled { opacity: .4; cursor: default; }
+  #state { font-weight: 600; } #call { border: 1px solid #2a3340; border-radius: 8px; padding: 10px; margin: 10px 0; display: none; }
+  #log { font: 12px ui-monospace, monospace; color: #9fb0c3; background: #0f1419; border-radius: 6px; padding: 8px; height: 150px; overflow: auto; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1>callsim browser softphone</h1>
+  <p class="hint">Uses the Twilio Voice SDK stand-in. Register, press "Ring me", then answer here.</p>
+  <div class="row"><input id="identity" value="demo-agent"><button id="register">Register</button></div>
+  <div class="row">State: <span id="state">unregistered</span><span style="flex:1"></span><button id="ring" class="secondary" disabled>Ring me</button></div>
+  <div id="call"><div id="from"></div><div class="row"><button id="accept">Answer</button><button id="reject" class="danger">Decline</button><button id="hang" class="danger">Hang up</button><button id="mute" class="secondary">Mute</button></div></div>
+  <div class="row"><button id="expire" class="secondary" disabled>Expire token</button><button id="warn" class="secondary" disabled>tokenWillExpire</button><button id="mic" class="secondary" disabled>Mic error</button></div>
+  <div id="log"></div>
+</main>
+<script type="module">
+  import { Device } from './../sdk/voice-sdk.js';
+  const $ = (id) => document.getElementById(id);
+  const base = location.origin;
+  const b64 = (o) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const log = (text) => { $('log').textContent += new Date().toLocaleTimeString() + '  ' + text + '\n'; $('log').scrollTop = 1e9; };
+  const control = (path, body) => fetch(base + '/_callsim' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  let device = null, call = null;
+  const token = (identity) => `${b64({ alg: 'none' })}.${b64({ grants: { identity, voice: {} }, exp: Math.floor(Date.now() / 1000) + 3600 })}.demo`;
+  const show = () => {
+    $('state').textContent = device ? device.state : 'unregistered';
+    $('call').style.display = call ? 'block' : 'none';
+    if (call) {
+      $('from').textContent = `${call.direction} call from ${call.parameters.From} (${call.status()})`;
+      $('accept').disabled = $('reject').disabled = call.status() !== 'pending';
+      $('hang').disabled = $('mute').disabled = call.status() !== 'open';
+    }
+    for (const id of ['ring', 'expire', 'warn', 'mic']) $(id).disabled = !device || device.state !== 'registered';
+  };
+  $('register').onclick = async () => {
+    const identity = $('identity').value.trim();
+    device = new Device(token(identity), { callsimUrl: base });
+    for (const event of ['registered', 'unregistered', 'tokenWillExpire']) device.on(event, () => { log('device: ' + event); show(); });
+    device.on('error', (e) => { log(`device error ${e.code}: ${e.message}`); show(); });
+    device.on('incoming', (incoming) => {
+      call = incoming; log('incoming call from ' + incoming.parameters.From);
+      for (const event of ['accept', 'disconnect', 'cancel', 'reject']) incoming.on(event, () => { log('call: ' + event); if (event !== 'accept') call = null; show(); });
+      show();
+    });
+    try { await device.register(); } catch (e) { log('register failed: ' + e.message); }
+    show();
+  };
+  $('ring').onclick = () => control(`/devices/${encodeURIComponent(device.identity)}/ring`, { from: '+4570000001' });
+  $('accept').onclick = async () => { await call.accept(); show(); };
+  $('reject').onclick = () => call.reject();
+  $('hang').onclick = () => call.disconnect();
+  $('mute').onclick = () => { call.mute(!call.isMuted()); $('mute').textContent = call.isMuted() ? 'Unmute' : 'Mute'; };
+  $('expire').onclick = () => control(`/devices/${encodeURIComponent(device.identity)}/expire-token`);
+  $('warn').onclick = () => control(`/devices/${encodeURIComponent(device.identity)}/fire`, { event: 'tokenWillExpire' });
+  $('mic').onclick = () => control(`/devices/${encodeURIComponent(device.identity)}/fire`, { event: 'error', code: 31208, message: 'Permission denied by user' });
+</script>
+</body>
+</html>

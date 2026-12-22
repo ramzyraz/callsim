@@ -1,0 +1,35 @@
+{
+  "name": "@callsim/twilio",
+  "version": "0.0.1",
+  "description": "Stateful Twilio Voice simulator: calls, TwiML execution, conferences, signed webhooks",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "contract": "vitest run -c vitest.contract.config.ts"
+  },
+  "dependencies": {
+    "@callsim/core": "workspace:*"
+  },
+  "devDependencies": {
+    "twilio": "^5.4.0"
+  },
+  "bin": {
+    "callsim": "dist/bin/callsim.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./voice-sdk": "./dist/ui/voice-sdk.js",
+    "./package.json": "./package.json"
+  }
+}
