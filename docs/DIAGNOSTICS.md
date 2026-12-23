@@ -8,10 +8,10 @@ Anything callsim ignores is written to the timeline as a `warn` entry that names
 
 Two wordings tell you what kind of problem it is:
 
-- `valid Twilio but not simulated by callsim`: a real Twilio feature that callsim does not model, such as `<Say voice>`, `<Dial answerOnBridge>`, `<Conference muted>`, the `MachineDetection` call parameter, or `StatusCallback` on a phone number.
+- `valid Twilio but not simulated by callsim`: a real Twilio feature that callsim does not model, such as `<Say voice>`, `<Dial answerOnBridge>`, `<Conference beep>`, the `MachineDetection` call parameter, or `StatusCallback` on a phone number.
 - `not a recognised Twilio name (misspelled?)`: a name callsim does not know at all, which is often a typo.
 
-Each warning appears once per call and name for TwiML, and once per endpoint and parameter for REST, until `sim.reset()`. A `<Dial>` with several `<Number>` or `<Client>` nouns also warns, because callsim rings only the first.
+Each warning appears once per call and name for TwiML, and once per endpoint and parameter for REST, until `sim.reset()`.
 
 ## Strict mode
 

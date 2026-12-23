@@ -25,8 +25,8 @@ export const TWIML_ATTRS: Record<string, Spec> = {
     known: ['answerOnBridge', 'hangupOnStar', 'timeLimit', 'ringTone', 'trim', 'sequential', 'referUrl', 'referMethod', 'events', 'amdStatusCallback', 'amdStatusCallbackMethod'],
   },
   Conference: {
-    supported: ['statusCallback', 'statusCallbackEvent', 'endConferenceOnExit', 'startConferenceOnEnter', 'waitUrl', 'record', 'recordingTrack', ...recordingAttrs],
-    known: ['muted', 'beep', 'maxParticipants', 'trim', 'statusCallbackMethod', 'waitMethod', 'coach', 'region', 'jitterBufferSize', 'participantLabel', 'eventCallbackUrl'],
+    supported: ['statusCallback', 'statusCallbackEvent', 'endConferenceOnExit', 'startConferenceOnEnter', 'waitUrl', 'muted', 'record', 'recordingTrack', ...recordingAttrs],
+    known: ['beep', 'maxParticipants', 'trim', 'statusCallbackMethod', 'waitMethod', 'coach', 'region', 'jitterBufferSize', 'participantLabel', 'eventCallbackUrl'],
   },
   Number: { supported: [], known: ['url', 'method', 'statusCallback', 'statusCallbackEvent', 'statusCallbackMethod', 'sendDigits', 'byoc', 'amdStatusCallback', 'amdStatusCallbackMethod'] },
   Client: { supported: [], known: ['url', 'method', 'statusCallback', 'statusCallbackEvent', 'statusCallbackMethod'] },
@@ -67,8 +67,8 @@ export const REST_PARAMS: Record<string, Spec> = {
   'Recordings.update': { supported: ['Status'], known: ['PauseBehavior'] },
   'Conferences.update': { supported: ['Status'], known: ['AnnounceUrl', 'AnnounceMethod'] },
   'Participants.update': {
-    supported: ['EndConferenceOnExit', 'Hold', 'HoldUrl', 'HoldMethod'],
-    known: ['Muted', 'Coaching', 'CallSidToCoach', 'AnnounceUrl', 'AnnounceMethod', 'WaitUrl', 'WaitMethod', 'BeepOnExit'],
+    supported: ['EndConferenceOnExit', 'Hold', 'HoldUrl', 'HoldMethod', 'Muted'],
+    known: ['Coaching', 'CallSidToCoach', 'AnnounceUrl', 'AnnounceMethod', 'WaitUrl', 'WaitMethod', 'BeepOnExit'],
   },
   'IncomingPhoneNumbers.update': {
     supported: ['VoiceUrl', 'VoiceMethod', 'SmsUrl'],

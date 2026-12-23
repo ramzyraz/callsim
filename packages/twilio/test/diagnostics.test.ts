@@ -62,13 +62,13 @@ describe('TwiML diagnostics (default: warn and continue)', () => {
   });
 
   it('flags unsupported conference, number and transcription attributes', async () => {
-    app.on('/voice', () => '<Response><Start><Transcription statusCallbackUrl="http://x.example/t" speechModel="m"/></Start><Dial><Conference muted="true" beep="false">r</Conference></Dial></Response>');
+    app.on('/voice', () => '<Response><Start><Transcription statusCallbackUrl="http://x.example/t" speechModel="m"/></Start><Dial><Conference maxParticipants="5" beep="false">r</Conference></Dial></Response>');
     const caller = await sim.dial({ from: CALLER, to: NUMBER });
     await sim.waitFor(() => warnings().some((message) => message.includes('"beep"')), { message: 'conference warnings' });
     await caller.hangup();
     const found = warnings().join('\n');
     expect(found).toContain('<Transcription> attribute "speechModel"');
-    expect(found).toContain('<Conference> attribute "muted"');
+    expect(found).toContain('<Conference> attribute "maxParticipants"');
     expect(found).toContain('<Conference> attribute "beep"');
   });
 
@@ -85,12 +85,6 @@ describe('TwiML diagnostics (default: warn and continue)', () => {
     const found = warnings();
     expect(found.find((message) => message.includes('<Enqueue>'))).toMatch(/valid Twilio but not simulated/);
     expect(found.find((message) => message.includes('<Frobnicate>'))).toMatch(/not a recognised Twilio name/);
-  });
-
-  it('warns when a Dial lists several nouns, because only the first rings', async () => {
-    sim.phone('a', { behavior: 'answer', answerAfterSeconds: 1, talkSeconds: 1 });
-    await runDoc('<Dial><Client>a</Client><Client>b</Client></Dial>');
-    expect(warnings().some((message) => message.includes('rings only the first'))).toBe(true);
   });
 
   it('forgets what it warned about on reset', async () => {
@@ -122,14 +116,14 @@ describe('REST diagnostics (default: warn and continue)', () => {
     expect(warnings().some((message) => message.includes('IncomingPhoneNumbers.update parameter "StatusCallback"'))).toBe(true);
   });
 
-  it('warns about an unsimulated participant parameter such as Muted', async () => {
+  it('warns about an unsimulated participant parameter such as Coaching', async () => {
     app.on('/voice', () => '<Response><Dial><Conference>r</Conference></Dial></Response>');
     const caller = await sim.dial({ from: CALLER, to: NUMBER });
     await sim.waitFor(() => sim.conference('r')?.participants.length === 1);
     const confSid = sim.conference('r')!.sid;
-    const response = await rest(`/Conferences/${confSid}/Participants/${caller.sid}.json`, { Muted: 'true' });
+    const response = await rest(`/Conferences/${confSid}/Participants/${caller.sid}.json`, { Coaching: 'true' });
     expect(response.status).toBe(200);
-    expect(warnings().some((message) => message.includes('Participants.update parameter "Muted"'))).toBe(true);
+    expect(warnings().some((message) => message.includes('Participants.update parameter "Coaching"'))).toBe(true);
   });
 
   it('does not repeat the same REST warning', async () => {

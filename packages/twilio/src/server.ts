@@ -228,7 +228,7 @@ export function startRestServer(engine: Engine, options: ResolvedOptions, timeli
       if (resource === 'Conferences' && id && !sub && method === 'POST') return send(response, 200, engine.conferenceJson(engine.restUpdateConference(id, form)));
       if (resource === 'Conferences' && id && sub === 'Participants' && subId && method === 'POST') {
         const participant = engine.restUpdateParticipant(id, subId, form);
-        return send(response, 200, { call_sid: participant.call.sid, conference_sid: id, hold: participant.hold, end_conference_on_exit: participant.endOnExit });
+        return send(response, 200, { call_sid: participant.call.sid, conference_sid: id, hold: participant.hold, muted: participant.muted, end_conference_on_exit: participant.endOnExit });
       }
       if (resource === 'Conferences' && id && sub === 'Participants' && subId && method === 'DELETE') {
         engine.restRemoveParticipant(id, subId);

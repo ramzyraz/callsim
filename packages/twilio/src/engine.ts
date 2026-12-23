@@ -6,7 +6,7 @@ import { describeVerb, parseTwiml, textOf, type TwimlNode } from './twiml.js';
 import type { ResolvedOptions } from './options.js';
 import type { Webhooks } from './webhooks.js';
 import { Recordings, recordingCallbackFrom, recordingFromAttr, type Recording } from './recordings.js';
-import type { Call, CallKind, CallStatus, Conference, Participant, Party, RingDecision } from './types.js';
+import type { Call, CallKind, CallStatus, Conference, GatherState, Participant, Party, RingDecision } from './types.js';
 
 const hex = (n: number) => randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n);
 const TERMINAL = new Set<string>(['completed', 'busy', 'no-answer', 'failed', 'canceled']);
@@ -353,72 +353,82 @@ export class Engine {
 
   private async runDial(call: Call, node: TwimlNode, alive: () => boolean): Promise<void> {
     const conference = node.children.find((child) => child.name === 'Conference');
-    const target = node.children.find((child) => child.name === 'Number' || child.name === 'Client');
     const nouns = node.children.filter((child) => child.name === 'Number' || child.name === 'Client');
-    if (nouns.length > 1) this.timeline.record('warn', `${this.tag(call)} <Dial> has ${nouns.length} <Number>/<Client> nouns; callsim rings only the first and ignores the rest`, { callSid: call.sid });
-    if (!conference && !target) {
-      this.timeline.record('warn', `${this.tag(call)} <Dial> needs <Conference>, <Number> or <Client>; call ends`);
+    const plain = node.text.trim();
+    const targets: TwimlNode[] = nouns.length > 0 ? nouns : plain && !conference ? [{ name: 'Number', attrs: {}, text: plain, children: [] }] : [];
+    if (!conference && targets.length === 0) {
+      this.timeline.record('warn', `${this.tag(call)} <Dial> needs <Conference>, <Number>, <Client> or a phone number; call ends`);
       await this.endCall(call, 'completed', 'unsupported Dial');
       return;
     }
-    let dialStatus = 'completed';
+    let dialParams: Record<string, unknown>;
     if (conference) {
       await this.joinConference(call, conference);
-    } else if (target) {
-      dialStatus = await this.dialLeg(call, node, target);
+      dialParams = { DialCallStatus: 'answered' };
+    } else {
+      const outcome = await this.dialLegs(call, node, targets);
+      dialParams = { DialCallStatus: outcome.status, DialCallSid: outcome.leg.sid, ...(outcome.answered ? { DialCallDuration: String(this.durationSeconds(outcome.leg)) } : {}) };
     }
     if (!alive()) return;
     if (node.attrs.action) {
-      const parsed = await this.fetchTwiml(call, node.attrs.action, node.attrs.method || 'POST', { DialCallStatus: dialStatus }, 'dial-action');
+      const parsed = await this.fetchTwiml(call, node.attrs.action, node.attrs.method || 'POST', dialParams, 'dial-action');
       if (parsed && alive()) await this.runTwiml(call, parsed);
     }
   }
 
-  private async dialLeg(call: Call, node: TwimlNode, target: TwimlNode): Promise<string> {
-    const destination = target.name === 'Client' ? `client:${textOf(target)}` : textOf(target);
-    const parsed = this.parseTarget(destination);
-    const leg = this.makeCall({
-      kind: parsed.kind,
-      to: parsed.to,
-      customParams: parsed.customParams,
-      from: node.attrs.callerId || call.from,
-      direction: 'outbound-api',
-      timeoutSec: Number(node.attrs.timeout || 30),
+  private async dialLegs(call: Call, node: TwimlNode, targets: TwimlNode[]): Promise<{ status: string; leg: Call; answered: boolean }> {
+    const legs = targets.map((target) => {
+      const destination = target.name === 'Client' ? `client:${textOf(target)}` : textOf(target);
+      const parsed = this.parseTarget(destination);
+      const leg = this.makeCall({
+        kind: parsed.kind,
+        to: parsed.to,
+        customParams: parsed.customParams,
+        from: node.attrs.callerId || call.from,
+        direction: 'outbound-dial',
+        timeoutSec: Number(node.attrs.timeout || 30),
+      });
+      this.timeline.record('call', `${this.tag(call)} dials ${this.tag(leg)}`, { callSid: leg.sid });
+      return leg;
     });
-    this.timeline.record('call', `${this.tag(call)} dials ${this.tag(leg)}`, { callSid: leg.sid });
     const record = recordingFromAttr(node.attrs.record);
     let dialRecording: Recording | null = null;
     const startDialRecording = () => {
       if (!dialRecording) dialRecording = this.recordings.start({ call, source: 'DialVerb', dual: record.dual, track: (node.attrs.recordingTrack as 'inbound' | 'outbound' | 'both') || 'both', callback: recordingCallbackFrom(node.attrs) });
     };
+    let winner = null as Call | null;
     await new Promise<void>((resolve) => {
       const off = this.onCall((type, changed) => {
-        if (type === 'ringing' && changed === leg) {
+        if (type === 'ringing' && legs.includes(changed)) {
           this.emitCall('ringing', call);
           if (record.start === 'ringing') startDialRecording();
         }
-        if (type === 'answered' && changed === leg) {
+        if (type === 'answered' && legs.includes(changed) && !winner) {
+          winner = changed;
           this.markAnswered(call);
           if (record.start === 'answer') startDialRecording();
+          for (const other of legs) if (other !== changed && !other.ended) this.endCall(other, 'canceled', 'another party answered').catch(() => undefined);
         }
-        if (type === 'ended' && changed === call && !leg.ended) this.endCall(leg, leg.status === 'in-progress' ? 'completed' : 'canceled', 'caller hung up').catch(() => undefined);
-        if (type === 'ended' && (changed === leg || changed === call)) {
+        if (type === 'ended' && changed === call) {
+          for (const leg of legs) if (!leg.ended) this.endCall(leg, leg.status === 'in-progress' ? 'completed' : 'canceled', 'caller hung up').catch(() => undefined);
+          off();
+          resolve();
+        }
+        if (type === 'ended' && legs.includes(changed) && (changed === winner || (!winner && legs.every((leg) => leg.ended)))) {
           off();
           resolve();
         }
       });
-      this.runRestLeg(leg).catch((err: Error) => this.timeline.record('error', `dial leg ${leg.sid}: ${err.message}`));
+      for (const leg of legs) this.runRestLeg(leg).catch((err: Error) => this.timeline.record('error', `dial leg ${leg.sid}: ${err.message}`));
     });
     if (dialRecording) this.recordings.stop(dialRecording, 'dial ended');
-    return leg.status;
+    const answered = winner as Call | null;
+    if (answered) return { status: answered.status, leg: answered, answered: true };
+    const unanswered = (['busy', 'no-answer', 'failed', 'canceled'] as const).find((status) => legs.some((leg) => leg.status === status));
+    return { status: unanswered ?? legs[0].status, leg: legs[0], answered: false };
   }
 
   private async runGather(call: Call, node: TwimlNode, alive: () => boolean): Promise<'continue' | 'stop'> {
-    for (const child of node.children) {
-      if (!alive()) return 'stop';
-      await this.runVerb(call, child, alive, 'Gather');
-    }
-    if (!alive()) return 'stop';
     const timeoutMs = this.ms(Number(node.attrs.timeout || 5));
     const numDigits = node.attrs.numDigits ? Number(node.attrs.numDigits) : null;
     const finishOnKey = node.attrs.finishOnKey ?? '#';
@@ -431,10 +441,24 @@ export class Engine {
         if (call.gather === pending) call.gather = null;
         resolve(value);
       };
-      const pending = { buffer: '', numDigits, finishOnKey, resolve: finish };
+      const pending: GatherState = { buffer: '', numDigits, finishOnKey, prompting: node.children.length > 0, resolve: finish };
       call.gather = pending;
-      call.waiters.add(wake);
-      timer = this.clock.setTimeout(() => finish(null), timeoutMs);
+      const listen = () => {
+        if (call.gather !== pending) return;
+        call.waiters.add(wake);
+        timer = this.clock.setTimeout(() => finish(null), timeoutMs);
+      };
+      (async () => {
+        for (const child of node.children) {
+          if (!alive() || call.gather !== pending || !pending.prompting) break;
+          await this.runVerb(call, child, alive, 'Gather');
+        }
+        pending.prompting = false;
+        listen();
+      })().catch((err: Error) => {
+        this.timeline.record('error', `gather ${call.sid}: ${err.message}`);
+        finish(null);
+      });
     });
     if (!alive()) return 'stop';
     if (digits === null) {
@@ -451,6 +475,10 @@ export class Engine {
   pressDigits(call: Call, digits: string): boolean {
     const pending = call.gather;
     if (!pending) return false;
+    if (pending.prompting) {
+      pending.prompting = false;
+      for (const wake of [...call.waiters]) wake();
+    }
     for (const key of digits) {
       if (key === pending.finishOnKey) {
         pending.resolve(pending.buffer);
@@ -603,7 +631,7 @@ export class Engine {
   }
 
   private async conferenceEvent(conf: Conference, participant: Participant | null, event: string, callSid?: string, extra: Record<string, unknown> = {}): Promise<void> {
-    const short = ({ 'conference-start': 'start', 'conference-end': 'end', 'participant-join': 'join', 'participant-leave': 'leave' } as Record<string, string>)[event];
+    const short = ({ 'conference-start': 'start', 'conference-end': 'end', 'participant-join': 'join', 'participant-leave': 'leave', 'participant-mute': 'mute', 'participant-unmute': 'mute', 'participant-hold': 'hold', 'participant-unhold': 'hold' } as Record<string, string>)[event];
     const cb = conf.cb;
     if (!cb || !cb.url || !cb.events.includes(short)) return;
     const params: Record<string, unknown> = {
@@ -616,8 +644,8 @@ export class Engine {
     };
     conf.seq += 1;
     if (callSid) params.CallSid = callSid;
-    if (participant && (event === 'participant-join' || event === 'participant-leave')) {
-      params.Muted = 'false';
+    if (participant && event.startsWith('participant-')) {
+      params.Muted = String(participant.muted);
       params.Hold = String(participant.hold);
       params.Coaching = 'false';
       params.EndConferenceOnExit = String(participant.endOnExit);
@@ -641,6 +669,7 @@ export class Engine {
       startOnEnter: node.attrs.startConferenceOnEnter !== 'false',
       waitUrl: node.attrs.waitUrl || null,
       hold: false,
+      muted: node.attrs.muted === 'true',
       holdUrl: null,
       waiting: false,
       joinedAt: this.clock.now(),
@@ -705,10 +734,12 @@ export class Engine {
   }
 
   private setHold(participant: Participant, hold: boolean, holdUrl: string | null, method: string | null): void {
+    const changed = participant.hold !== hold;
     participant.hold = hold;
     participant.holdUrl = hold ? holdUrl || null : null;
     this.timeline.record('conf', `${this.tag(participant.call)} ${hold ? 'put on hold' : 'taken off hold'}`);
     if (hold && holdUrl) this.webhooks.post(holdUrl, this.standardParams(participant.call), { method: method || 'POST', label: 'hold-url' }).catch(() => undefined);
+    if (changed) this.conferenceEvent(participant.conf, participant, hold ? 'participant-hold' : 'participant-unhold', participant.call.sid).catch(() => undefined);
   }
 
   private async redirectCall(call: Call, url: string, method = 'POST'): Promise<void> {
@@ -895,6 +926,13 @@ export class Engine {
     if (form.has('EndConferenceOnExit')) {
       participant.endOnExit = form.get('EndConferenceOnExit') === 'true';
       this.timeline.record('rest', `Participants.update ${this.tag(participant.call)} EndConferenceOnExit=${participant.endOnExit}`);
+    }
+    if (form.has('Muted')) {
+      const muted = form.get('Muted') === 'true';
+      this.timeline.record('rest', `Participants.update ${this.tag(participant.call)} Muted=${muted}`);
+      const changed = participant.muted !== muted;
+      participant.muted = muted;
+      if (changed) this.conferenceEvent(participant.conf, participant, muted ? 'participant-mute' : 'participant-unmute', participant.call.sid).catch(() => undefined);
     }
     if (form.has('Hold')) {
       this.timeline.record('rest', `Participants.update ${this.tag(participant.call)} Hold=${form.get('Hold')}`);

@@ -5,7 +5,7 @@ export const SIM_API_VERSION = 1;
 export interface CallInfo {
   sid: string;
   status: CallStatus;
-  direction: 'inbound' | 'outbound-api';
+  direction: 'inbound' | 'outbound-api' | 'outbound-dial';
   kind: CallKind;
   from: string;
   to: string;
@@ -19,6 +19,7 @@ export interface CallInfo {
 export interface ParticipantInfo {
   callSid: string;
   hold: boolean;
+  muted: boolean;
   waiting: boolean;
   endOnExit: boolean;
   startOnEnter: boolean;
@@ -54,6 +55,7 @@ function participantInfo(participant: Participant): ParticipantInfo {
   return {
     callSid: participant.call.sid,
     hold: participant.hold,
+    muted: participant.muted,
     waiting: participant.waiting,
     endOnExit: participant.endOnExit,
     startOnEnter: participant.startOnEnter,

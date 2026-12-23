@@ -23,6 +23,7 @@ export interface Participant {
   startOnEnter: boolean;
   waitUrl: string | null;
   hold: boolean;
+  muted: boolean;
   holdUrl: string | null;
   waiting: boolean;
   joinedAt: number;
@@ -46,13 +47,14 @@ export interface GatherState {
   buffer: string;
   numDigits: number | null;
   finishOnKey: string;
+  prompting: boolean;
   resolve: (value: string | null) => void;
 }
 
 export interface Call {
   sid: string;
   status: CallStatus;
-  direction: 'inbound' | 'outbound-api';
+  direction: 'inbound' | 'outbound-api' | 'outbound-dial';
   kind: CallKind;
   from: string;
   to: string;
