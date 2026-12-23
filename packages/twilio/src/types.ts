@@ -25,7 +25,6 @@ export interface Participant {
   hold: boolean;
   holdUrl: string | null;
   waiting: boolean;
-  cb: { url: string; events: string[] } | null;
   joinedAt: number;
   left: boolean;
   done: Promise<void>;
@@ -58,6 +57,7 @@ export interface Call {
   from: string;
   to: string;
   url: string | null;
+  twiml: string | null;
   method: string;
   statusCallback: StatusCallback | null;
   timeoutSec: number;

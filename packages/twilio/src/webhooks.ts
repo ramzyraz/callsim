@@ -65,7 +65,9 @@ export class Webhooks {
   }
 
   private async deliver(url: string, target: string, body: Record<string, string>, label: string, method: string): Promise<WebhookResult> {
-    const signature = twilioSignature(url, body, this.options.authToken);
+    const isGet = method.toUpperCase() === 'GET';
+    const query = new URLSearchParams(body).toString();
+    const signature = isGet ? twilioSignature(`${url}${url.includes('?') ? '&' : '?'}${query}`, {}, this.options.authToken) : twilioSignature(url, body, this.options.authToken);
     const started = Date.now();
     const shortPath = (() => {
       try {
@@ -75,8 +77,6 @@ export class Webhooks {
       }
     })();
     try {
-      const isGet = method.toUpperCase() === 'GET';
-      const query = new URLSearchParams(body).toString();
       const response = await fetch(isGet ? `${target}${target.includes('?') ? '&' : '?'}${query}` : target, {
         method,
         headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-twilio-signature': signature },

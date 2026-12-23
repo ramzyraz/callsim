@@ -112,6 +112,7 @@ export class Engine {
       direction: 'outbound-api',
       kind: 'pstn-leg',
       url: null,
+      twiml: null,
       method: 'POST',
       statusCallback: null,
       timeoutSec: 60,
@@ -232,7 +233,10 @@ export class Engine {
       await this.endCall(call, 'completed', 'application error');
       return null;
     }
-    return parseTwiml(response.body);
+    const parsed = parseTwiml(response.body);
+    call.url = target;
+    call.method = method;
+    return parsed;
   }
 
   private async runTwiml(call: Call, root: TwimlNode): Promise<void> {
@@ -520,8 +524,9 @@ export class Engine {
       RecordingDuration: String(rec.durationSeconds ?? elapsed),
     };
     if (!alive()) return 'stop';
-    if (node.attrs.action) {
-      const parsed = await this.fetchTwiml(call, node.attrs.action, node.attrs.method || 'POST', { ...recordingParams, Digits: 'hangup' }, 'record-action');
+    const target = node.attrs.action || call.url;
+    if (target) {
+      const parsed = await this.fetchTwiml(call, target, node.attrs.method || 'POST', { ...recordingParams, Digits: 'hangup' }, 'record-action');
       if (parsed && alive()) await this.runTwiml(call, parsed);
     }
     return 'stop';
@@ -542,7 +547,7 @@ export class Engine {
 
   private async conferenceEvent(conf: Conference, participant: Participant | null, event: string, callSid?: string, extra: Record<string, unknown> = {}): Promise<void> {
     const short = ({ 'conference-start': 'start', 'conference-end': 'end', 'participant-join': 'join', 'participant-leave': 'leave' } as Record<string, string>)[event];
-    const cb = participant?.cb?.url ? participant.cb : conf.cb;
+    const cb = conf.cb;
     if (!cb || !cb.url || !cb.events.includes(short)) return;
     const params: Record<string, unknown> = {
       AccountSid: this.options.accountSid,
@@ -581,7 +586,6 @@ export class Engine {
       hold: false,
       holdUrl: null,
       waiting: false,
-      cb: this.callbackSpec(node.attrs),
       joinedAt: this.clock.now(),
       left: false,
       done,
@@ -666,9 +670,15 @@ export class Engine {
     if (call.ended) return;
     this.partyFor(call)?.onAnswered(call);
     this.emitCall('answered', call);
-    if (!call.url) return;
-    const parsed = await this.fetchTwiml(call, call.url, call.method, {}, 'join');
+    const parsed = call.url ? await this.fetchTwiml(call, call.url, call.method, {}, 'join') : call.twiml ? parseTwiml(call.twiml) : null;
     if (!parsed || call.ended) return;
+    await this.runTwiml(call, parsed);
+  }
+
+  private async runInlineTwiml(call: Call, twiml: string): Promise<void> {
+    this.abortExec(call);
+    const parsed = parseTwiml(twiml);
+    if (call.ended) return;
     await this.runTwiml(call, parsed);
   }
 
@@ -723,7 +733,8 @@ export class Engine {
     const to = form.get('To');
     const from = form.get('From');
     const url = form.get('Url');
-    if (!to || !from || !url) throw new RestError(400, 21205, 'To, From and Url are required');
+    const twiml = form.get('Twiml');
+    if (!to || !from || (!url && !twiml)) throw new RestError(400, 21205, 'To, From and Url (or Twiml) are required');
     const target = this.parseTarget(to);
     const events = form.getAll('StatusCallbackEvent');
     const statusCallbackUrl = form.get('StatusCallback');
@@ -732,7 +743,8 @@ export class Engine {
       to: target.to,
       customParams: target.customParams,
       from,
-      url,
+      url: url || null,
+      twiml: url ? null : twiml,
       method: form.get('Method') || 'POST',
       timeoutSec: Number(form.get('Timeout') || 60),
       statusCallback: statusCallbackUrl ? { url: statusCallbackUrl, events: events.length > 0 ? events : ['completed'], method: form.get('StatusCallbackMethod') || 'POST' } : null,
@@ -782,6 +794,7 @@ export class Engine {
     const call = this.getCallOr404(sid);
     const status = form.get('Status');
     const url = form.get('Url');
+    const twiml = form.get('Twiml');
     if (status === 'canceled') {
       if (call.status !== 'queued' && call.status !== 'ringing') throw new RestError(400, 21220, 'Cannot cancel a call that is not queued or ringing');
       this.timeline.record('rest', `Calls.update ${this.tag(call)} Status=canceled`);
@@ -794,6 +807,10 @@ export class Engine {
       if (call.status !== 'in-progress') throw new RestError(400, 21220, 'Call is not in progress; cannot redirect');
       this.timeline.record('rest', `Calls.update ${this.tag(call)} Url=${url}`);
       this.redirectCall(call, url, form.get('Method') || 'POST').catch((err: Error) => this.timeline.record('error', `redirect ${call.sid}: ${err.message}`));
+    } else if (twiml) {
+      if (call.status !== 'in-progress') throw new RestError(400, 21220, 'Call is not in progress; cannot replace its TwiML');
+      this.timeline.record('rest', `Calls.update ${this.tag(call)} Twiml`);
+      this.runInlineTwiml(call, twiml).catch((err: Error) => this.timeline.record('error', `inline twiml ${call.sid}: ${err.message}`));
     }
     return call;
   }

@@ -313,6 +313,7 @@ export class TwilioSim {
 
   reset(): void {
     this.clearFaults();
+    this.callers.clear();
     this.engine.reset();
     this.devices.reset();
     this.timeline.reset();
