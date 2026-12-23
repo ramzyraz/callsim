@@ -23,6 +23,7 @@ export interface TwilioSimOptions {
   port?: number;
   host?: string;
   allowedOrigins?: string[];
+  strict?: boolean;
   timeScale?: number;
   urlRewrites?: UrlRewrite[];
   declineStatus?: 'busy' | 'no-answer' | 'failed';
@@ -49,6 +50,7 @@ export interface ResolvedOptions {
   port: number;
   host: string;
   allowedOrigins: string[];
+  strict: boolean;
   timeScale: number;
   urlRewrites: UrlRewrite[];
   declineStatus: 'busy' | 'no-answer' | 'failed';
@@ -69,6 +71,7 @@ export function resolveOptions(options: TwilioSimOptions = {}): ResolvedOptions 
     port: options.port ?? 0,
     host: options.host ?? '127.0.0.1',
     allowedOrigins: options.allowedOrigins ?? [],
+    strict: options.strict ?? false,
     timeScale: options.timeScale ?? 1,
     urlRewrites: options.urlRewrites ?? [],
     declineStatus: options.declineStatus ?? 'busy',

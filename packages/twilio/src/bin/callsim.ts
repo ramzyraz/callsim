@@ -25,9 +25,10 @@ function parseArgs(argv: string[]): { config: CliConfig; verbose: boolean } {
     else if (arg === '--ca-dir') (config.proxy ??= { port: 0 }).caDir = argv[++i];
     else if (arg === '--intercept') ((config.proxy ??= { port: 0 }).intercept ??= []).push(argv[++i]);
     else if (arg === '--allow-origin') (config.allowedOrigins ??= []).push(argv[++i]);
+    else if (arg === '--strict') config.strict = true;
     else if (arg === '--quiet') verbose = false;
     else if (arg === '--help' || arg === '-h') {
-      console.log(`callsim twilio [--port 4010] [--config file.json] [--time-scale 1] [--account-sid AC..] [--auth-token ..] [--rewrite https://public.example=http://127.0.0.1:3000] [--proxy-port 4011 [--ca-dir dir] [--intercept host]] [--quiet]
+      console.log(`callsim twilio [--port 4010] [--config file.json] [--time-scale 1] [--account-sid AC..] [--auth-token ..] [--rewrite https://public.example=http://127.0.0.1:3000] [--proxy-port 4011 [--ca-dir dir] [--intercept host]] [--strict] [--quiet]
 
 Runs the Twilio Voice simulator. Browser pages on localhost may call the control API; use --allow-origin http://my-app.test:3000 (repeatable) to allow another page.
  Point your Twilio client at http://127.0.0.1:<port>.

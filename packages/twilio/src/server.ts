@@ -241,6 +241,7 @@ export function startRestServer(engine: Engine, options: ResolvedOptions, timeli
       }
       if (resource === 'IncomingPhoneNumbers' && id && method === 'POST') {
         const record = engine.numberBySid(id);
+        engine.checkRest('IncomingPhoneNumbers.update', form);
         if (form.has('VoiceUrl')) record.voiceUrl = form.get('VoiceUrl') || null;
         if (form.has('VoiceMethod')) record.voiceMethod = form.get('VoiceMethod') as string;
         if (form.has('SmsUrl')) record.smsUrl = form.get('SmsUrl') || null;

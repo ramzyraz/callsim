@@ -1,6 +1,7 @@
 import { geoParams } from './geo.js';
 import { randomBytes } from 'node:crypto';
 import { realClock, type Clock, type Timeline } from '@callsim/core';
+import { REST_PARAMS, TWIML_ATTRS, TWIML_CHILDREN, classify, describeLevel, type Level } from './support.js';
 import { describeVerb, parseTwiml, textOf, type TwimlNode } from './twiml.js';
 import type { ResolvedOptions } from './options.js';
 import type { Webhooks } from './webhooks.js';
@@ -250,8 +251,58 @@ export class Engine {
     if (alive()) await this.endCall(call, 'completed', 'end of TwiML');
   }
 
-  private async runVerb(call: Call, node: TwimlNode, alive: () => boolean): Promise<'continue' | 'stop'> {
+  private reported = new Set<string>();
+
+  private report(scope: string, subject: string, noun: string, name: string, level: Exclude<Level, 'ok'>, callSid?: string): string {
+    const message = `${subject} ${noun} "${name}" ${describeLevel(level)}; ignored`;
+    const key = `${scope}|${subject}|${noun}|${name}`;
+    if (!this.reported.has(key)) {
+      this.reported.add(key);
+      const call = callSid ? this.calls.get(callSid) : undefined;
+      this.timeline.record('warn', `${call ? `${this.tag(call)} ` : ''}${message}`, { unsupported: { level, subject, noun, name }, ...(callSid ? { callSid } : {}) });
+    }
+    return message;
+  }
+
+  private checkTree(call: Call, node: TwimlNode, parent: string): string | null {
+    let first: string | null = null;
+    const note = (message: string) => {
+      first ??= message;
+    };
+    const verbLevel = classify(TWIML_CHILDREN[parent], node.name);
+    if (verbLevel !== 'ok') note(this.report(call.sid, `<${parent}>`, 'element', `<${node.name}>`, verbLevel, call.sid));
+    for (const attr of Object.keys(node.attrs)) {
+      const level = classify(TWIML_ATTRS[node.name], attr);
+      if (level !== 'ok') note(this.report(call.sid, `<${node.name}>`, 'attribute', attr, level, call.sid));
+    }
+    if (TWIML_CHILDREN[node.name]) {
+      for (const child of node.children) {
+        const found = this.checkTree(call, child, node.name);
+        if (found) note(found);
+      }
+    }
+    return first;
+  }
+
+  checkRest(endpoint: string, form: URLSearchParams | string[]): void {
+    const names = Array.isArray(form) ? form : [...new Set(form.keys())];
+    const spec = REST_PARAMS[endpoint];
+    for (const name of names) {
+      const level = classify(spec, name);
+      if (level === 'ok') continue;
+      const message = this.report('rest', endpoint, 'parameter', name, level);
+      if (this.options.strict) throw new RestError(400, 20001, `callsim strict: ${message}`);
+    }
+  }
+
+  private async runVerb(call: Call, node: TwimlNode, alive: () => boolean, parent = 'Response'): Promise<'continue' | 'stop'> {
     this.timeline.record('twiml', `${this.tag(call)} ${describeVerb(node)}`);
+    const unsupported = this.checkTree(call, node, parent);
+    if (unsupported && this.options.strict) {
+      this.timeline.record('error', `${this.tag(call)} strict mode: ${unsupported}`, { callSid: call.sid });
+      await this.endCall(call, 'failed', `strict: ${unsupported}`);
+      return 'stop';
+    }
     const { delays, timeScale } = this.options;
     switch (node.name) {
       case 'Say':
@@ -296,7 +347,6 @@ export class Engine {
         return 'continue';
       }
       default:
-        this.timeline.record('warn', `${this.tag(call)} unsupported TwiML verb <${node.name}> ignored`);
         return 'continue';
     }
   }
@@ -304,6 +354,8 @@ export class Engine {
   private async runDial(call: Call, node: TwimlNode, alive: () => boolean): Promise<void> {
     const conference = node.children.find((child) => child.name === 'Conference');
     const target = node.children.find((child) => child.name === 'Number' || child.name === 'Client');
+    const nouns = node.children.filter((child) => child.name === 'Number' || child.name === 'Client');
+    if (nouns.length > 1) this.timeline.record('warn', `${this.tag(call)} <Dial> has ${nouns.length} <Number>/<Client> nouns; callsim rings only the first and ignores the rest`, { callSid: call.sid });
     if (!conference && !target) {
       this.timeline.record('warn', `${this.tag(call)} <Dial> needs <Conference>, <Number> or <Client>; call ends`);
       await this.endCall(call, 'completed', 'unsupported Dial');
@@ -364,7 +416,7 @@ export class Engine {
   private async runGather(call: Call, node: TwimlNode, alive: () => boolean): Promise<'continue' | 'stop'> {
     for (const child of node.children) {
       if (!alive()) return 'stop';
-      await this.runVerb(call, child, alive);
+      await this.runVerb(call, child, alive, 'Gather');
     }
     if (!alive()) return 'stop';
     const timeoutMs = this.ms(Number(node.attrs.timeout || 5));
@@ -736,6 +788,7 @@ export class Engine {
   }
 
   restCreateCall(form: URLSearchParams): Call {
+    this.checkRest('Calls.create', form);
     const to = form.get('To');
     const from = form.get('From');
     const url = form.get('Url');
@@ -762,6 +815,7 @@ export class Engine {
 
   restCreateCallRecording(callSid: string, form: URLSearchParams): Recording {
     const call = this.getCallOr404(callSid);
+    this.checkRest('Calls.Recordings.create', form);
     if (call.ended) throw new RestError(400, 21220, 'Call is not in progress; cannot start a recording');
     const url = form.get('RecordingStatusCallback');
     const events = (form.get('RecordingStatusCallbackEvent') || 'completed').split(/[\s,]+/).filter(Boolean);
@@ -783,6 +837,7 @@ export class Engine {
 
   restUpdateRecording(sid: string, form: URLSearchParams): Recording {
     const rec = this.getRecordingOr404(sid);
+    this.checkRest('Recordings.update', form);
     const status = form.get('Status');
     if (status === 'stopped') this.recordings.stop(rec, 'stopped via REST');
     else if (status === 'paused') this.recordings.pause(rec);
@@ -798,6 +853,7 @@ export class Engine {
 
   restUpdateCall(sid: string, form: URLSearchParams): Call {
     const call = this.getCallOr404(sid);
+    this.checkRest('Calls.update', form);
     const status = form.get('Status');
     const url = form.get('Url');
     const twiml = form.get('Twiml');
@@ -835,6 +891,7 @@ export class Engine {
 
   restUpdateParticipant(confSid: string, callSid: string, form: URLSearchParams): Participant {
     const participant = this.getParticipantOr404(confSid, callSid);
+    this.checkRest('Participants.update', form);
     if (form.has('EndConferenceOnExit')) {
       participant.endOnExit = form.get('EndConferenceOnExit') === 'true';
       this.timeline.record('rest', `Participants.update ${this.tag(participant.call)} EndConferenceOnExit=${participant.endOnExit}`);
@@ -854,6 +911,7 @@ export class Engine {
 
   restUpdateConference(sid: string, form: URLSearchParams): Conference {
     const conf = this.getConferenceOr404(sid);
+    this.checkRest('Conferences.update', form);
     if (form.get('Status') === 'completed') {
       this.timeline.record('rest', `Conferences.update ${conf.name} Status=completed`);
       this.endConference(conf, 'ended via REST').catch(() => undefined);
@@ -953,6 +1011,7 @@ export class Engine {
     this.chains.clear();
     this.recordings.reset();
     this.recordedConferences.clear();
+    this.reported.clear();
     for (const phone of this.phones.values()) phone.reset?.();
   }
 
