@@ -1,8 +1,10 @@
 # callsim
 
+[![CI](https://github.com/ramzyraz/callsim/actions/workflows/ci.yml/badge.svg)](https://github.com/ramzyraz/callsim/actions/workflows/ci.yml)
+
 **A fake Twilio for local development and CI.** Run your voice application against a simulator that behaves like the real provider: calls ring, answer, time out and hang up, TwiML executes, conferences have participants, and webhooks arrive signed, in order, with the same parameters Twilio sends. No carrier, no tunnel, no bill.
 
-> **Status: early (0.0.x).** The Twilio Voice adapter works and is tested with the official Twilio Node SDK. Its behaviour is checked against real Twilio by an opt-in [contract test suite](packages/twilio/contract/README.md). Other providers are on the roadmap. Not yet published to npm: use it from source.
+> **Status: early (0.0.x).** The Twilio Voice adapter works and is tested with the official Twilio Node SDK. Its core call flows are checked against real Twilio by an opt-in [contract test suite](packages/twilio/contract/README.md) (five scenarios so far); other behaviour is simulated from Twilio's documentation and not yet verified. Other providers are on the roadmap. Not yet published to npm: use it from source.
 
 ## Why not just mock the REST API?
 
@@ -130,6 +132,7 @@ An opt-in suite runs the same scenarios against real Twilio and against callsim 
 ## Roadmap
 
 - More contract scenarios: no-answer, transfer, `<Gather>`, SMS
+- `<Record timeout>` (a recording currently ends only at its fixed length, not on silence)
 - Out-of-order callback delivery (delay and duplicate exist; reordering does not)
 - `<Enqueue>` and `<Queue>`, `<Stream>`
 - Load and stress profiles (burst, ramp, soak) with invariant checks and JSON reports
