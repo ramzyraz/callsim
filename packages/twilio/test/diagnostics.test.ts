@@ -41,11 +41,19 @@ describe('TwiML diagnostics (default: warn and continue)', () => {
   });
 
   it('names a known but unsimulated attribute differently from a misspelled one', async () => {
-    const caller = await runDoc('<Say voice="alice" voicee="x">hi</Say><Hangup/>');
+    const caller = await runDoc('<Gather input="speech" inptu="x" timeout="1"/><Hangup/>');
     expect(caller.status).toBe('completed');
     const found = warnings();
-    expect(found.find((message) => message.includes('"voice"'))).toMatch(/valid Twilio but not simulated/);
-    expect(found.find((message) => message.includes('"voicee"'))).toMatch(/not a recognised Twilio name/);
+    expect(found.find((message) => message.includes('"input"'))).toMatch(/valid Twilio but not simulated/);
+    expect(found.find((message) => message.includes('"inptu"'))).toMatch(/not a recognised Twilio name/);
+  });
+
+  it('describes an accepted attribute that has no effect on the call flow differently again', async () => {
+    const caller = await runDoc('<Say voice="alice" language="da-DK">hi</Say><Hangup/>');
+    expect(caller.status).toBe('completed');
+    const found = warnings();
+    expect(found.find((message) => message.includes('"voice"'))).toMatch(/accepted.*does not change the call flow/);
+    expect(found.find((message) => message.includes('"language"'))).toMatch(/does not change the call flow/);
   });
 
   it('warns once per call and name, not once per use', async () => {
@@ -151,11 +159,28 @@ describe('strict mode', () => {
     expect(response.status).toBe(201);
   });
 
-  it('fails a call at the first unsupported TwiML attribute', async () => {
-    const caller = await runDoc('<Say voice="alice">hi</Say><Say>never</Say>');
+  it('fails a call at the first unsupported TwiML attribute that changes behaviour', async () => {
+    const caller = await runDoc('<Say>one</Say><Dial answerOnBridge="true"><Client>a</Client></Dial><Say>never</Say>');
     expect(caller.status).toBe('failed');
-    expect(caller.heard).toEqual([]);
-    expect(sim.timeline.entries.some((entry) => entry.type === 'error' && entry.message.includes('strict mode') && entry.message.includes('"voice"'))).toBe(true);
+    expect(caller.heard).toEqual(['say:one']);
+    expect(sim.timeline.entries.some((entry) => entry.type === 'error' && entry.message.includes('strict mode') && entry.message.includes('"answerOnBridge"'))).toBe(true);
+  });
+
+  it('does not fail on attributes that have no effect on the call flow, but still names them', async () => {
+    const caller = await runDoc('<Say voice="alice" language="da-DK">hi</Say><Record maxLength="1" playBeep="false" trim="trim-silence" action="/done"/>');
+    app.on('/done', () => '<Response><Hangup/></Response>');
+    await sim.waitFor(() => caller.ended, { message: 'call to end' });
+    expect(caller.status).toBe('completed');
+    expect(caller.heard.slice(0, 1)).toEqual(['say:hi']);
+    expect(warnings().some((message) => message.includes('"language"'))).toBe(true);
+    expect(warnings().some((message) => message.includes('"playBeep"'))).toBe(true);
+  });
+
+  it('accepts a REST parameter that has no effect on the call flow', async () => {
+    sim.phone('alice', { behavior: 'answer', answerAfterSeconds: 1 });
+    const response = await rest('/Calls.json', { To: 'client:alice', From: NUMBER, Twiml: '<Response><Hangup/></Response>', Trim: 'trim-silence' });
+    expect(response.status).toBe(201);
+    expect(warnings().some((message) => message.includes('"Trim"'))).toBe(true);
   });
 
   it('lets a fully supported document run normally', async () => {

@@ -49,12 +49,14 @@ sim.phone('alice', { behavior: 'answer', answerAfterSeconds: 2 });
 sim.phone('bob', { behavior: 'ignore' });
 
 const caller = await sim.dial({ from: '+15550009001', to: '+15550000100' });
-await sim.waitFor(() => sim.engine.conferencesByName.get('room')?.participants.size === 2);
+await sim.waitFor(() => sim.conference('room')?.participants.length === 2);
 await caller.hangup();
 
 console.log(sim.timeline.entries.map((e) => sim.timeline.format(e)).join('\n'));
 await sim.stop();
 ```
+
+`timeScale` shortens every delay, including the durations callsim reports: a 40-second call at `0.05` reports 2 seconds. Use `1` when a test depends on real durations.
 
 Point your app's Twilio client at `sim.url` instead of `api.twilio.com`. With the official Node SDK, pass an `httpClient` that rewrites the host (see [`packages/twilio/test/sdk.test.ts`](packages/twilio/test/sdk.test.ts)). Credentials default to `AC000…` and `callsim_auth_token`.
 

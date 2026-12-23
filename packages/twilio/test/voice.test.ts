@@ -118,6 +118,7 @@ describe('ring-all queue flow', () => {
     sim.phone('alice').hangup();
     await sim.waitFor(() => aliceLeg.ended, { message: 'alice leg to end' });
     expect(caller.ended).toBe(false);
+    await sim.waitFor(() => app.hits('/conf').length >= 3, { message: 'first three conference callbacks' });
     const events = app.hits('/conf').map((request) => request.params.StatusCallbackEvent);
     expect(events.slice(0, 3)).toEqual(['conference-start', 'participant-join', 'participant-join']);
   });

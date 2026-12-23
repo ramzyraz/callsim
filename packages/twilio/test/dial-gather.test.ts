@@ -115,6 +115,52 @@ describe('<Dial> targets', () => {
   });
 });
 
+describe('<Client> identity and parameters', () => {
+  beforeEach(() => start({ externalPhone: { behavior: 'answer', answerAfterSeconds: 1, talkSeconds: 1 } }));
+
+  it('reads the identity from <Identity> and passes <Parameter> values to the device', async () => {
+    app.on('/voice', () => '<Response><Dial><Client><Identity>alice</Identity><Parameter name="queue" value="support"/><Parameter name="n" value="2"/></Client></Dial></Response>');
+    sim.phone('alice', { behavior: 'ignore' });
+    const caller = await sim.dial({ from: CALLER, to: NUMBER });
+    const leg = await sim.waitFor(() => sim.calls().find((call) => call.kind === 'client-leg'), { message: 'client leg' });
+    expect(leg.to).toBe('client:alice');
+    expect(sim.engine.calls.get(leg.sid)?.customParams).toEqual({ queue: 'support', n: '2' });
+    expect(warnings()).toEqual([]);
+    await caller.hangup();
+  });
+
+  it('still reads the identity from the element text', async () => {
+    app.on('/voice', () => '<Response><Dial><Client>bob</Client></Dial></Response>');
+    sim.phone('bob', { behavior: 'ignore' });
+    const caller = await sim.dial({ from: CALLER, to: NUMBER });
+    const leg = await sim.waitFor(() => sim.calls().find((call) => call.kind === 'client-leg'));
+    expect(leg.to).toBe('client:bob');
+    await caller.hangup();
+  });
+
+  it('does not dial, and never answers, a <Client> with no identity', async () => {
+    app.on('/voice', () => '<Response><Dial action="/done"><Client><Parameter name="x" value="1"/></Client></Dial></Response>');
+    app.on('/done', () => '<Response><Hangup/></Response>');
+    const caller = await sim.dial({ from: CALLER, to: NUMBER });
+    await sim.waitFor(() => caller.ended, { message: 'call to end' });
+    expect(sim.calls().filter((call) => call.kind !== 'pstn-inbound')).toEqual([]);
+    const [action] = app.hits('/done');
+    expect(action.params.DialCallStatus).toBe('failed');
+    expect(action.params.DialCallSid).toBeUndefined();
+    expect(warnings().some((message) => message.includes('<Client> has no identity'))).toBe(true);
+  });
+
+  it('skips an empty noun and still dials the others', async () => {
+    app.on('/voice', () => '<Response><Dial><Client/><Client>carol</Client></Dial></Response>');
+    sim.phone('carol', { behavior: 'ignore' });
+    const caller = await sim.dial({ from: CALLER, to: NUMBER });
+    const leg = await sim.waitFor(() => sim.calls().find((call) => call.kind === 'client-leg'));
+    expect(leg.to).toBe('client:carol');
+    expect(sim.calls().filter((call) => call.kind === 'client-leg')).toHaveLength(1);
+    await caller.hangup();
+  });
+});
+
 describe('<Gather> input during the prompt', () => {
   beforeEach(() => start({ timeScale: 1, delays: { sayMs: 400, playMs: 400, restResponseGapMs: 5, ringingAfterMs: 10, recordSeconds: 1 } }));
 
@@ -148,6 +194,17 @@ describe('<Gather> input during the prompt', () => {
     caller.press('3');
     await sim.waitFor(() => caller.ended);
     expect(app.hits('/g')[0].params.Digits).toBe('3');
+  });
+
+  it('leaves no timer behind when the simulator is reset during the prompt', async () => {
+    app.on('/voice', () => '<Response><Gather numDigits="1" action="/g" timeout="30"><Say>menu</Say></Gather></Response>');
+    const caller = await sim.dial({ from: CALLER, to: NUMBER });
+    const call = await sim.waitFor(() => sim.engine.calls.get(caller.sid), { message: 'call to exist' });
+    await sim.waitFor(() => call.gather, { message: 'gather to start' });
+    sim.reset();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(call.waiters.size).toBe(0);
+    expect(call.gather).toBeNull();
   });
 
   it('falls through when nothing is pressed', async () => {

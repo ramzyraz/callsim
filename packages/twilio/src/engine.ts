@@ -270,10 +270,15 @@ export class Engine {
       first ??= message;
     };
     const verbLevel = classify(TWIML_CHILDREN[parent], node.name);
-    if (verbLevel !== 'ok') note(this.report(call.sid, `<${parent}>`, 'element', `<${node.name}>`, verbLevel, call.sid));
+    if (verbLevel !== 'ok') {
+      const message = this.report(call.sid, `<${parent}>`, 'element', `<${node.name}>`, verbLevel, call.sid);
+      if (verbLevel !== 'inert') note(message);
+    }
     for (const attr of Object.keys(node.attrs)) {
       const level = classify(TWIML_ATTRS[node.name], attr);
-      if (level !== 'ok') note(this.report(call.sid, `<${node.name}>`, 'attribute', attr, level, call.sid));
+      if (level === 'ok') continue;
+      const message = this.report(call.sid, `<${node.name}>`, 'attribute', attr, level, call.sid);
+      if (level !== 'inert') note(message);
     }
     if (TWIML_CHILDREN[node.name]) {
       for (const child of node.children) {
@@ -291,7 +296,7 @@ export class Engine {
       const level = classify(spec, name);
       if (level === 'ok') continue;
       const message = this.report('rest', endpoint, 'parameter', name, level);
-      if (this.options.strict) throw new RestError(400, 20001, `callsim strict: ${message}`);
+      if (this.options.strict && level !== 'inert') throw new RestError(400, 20001, `callsim strict: ${message}`);
     }
   }
 
@@ -367,7 +372,7 @@ export class Engine {
       dialParams = { DialCallStatus: 'answered' };
     } else {
       const outcome = await this.dialLegs(call, node, targets);
-      dialParams = { DialCallStatus: outcome.status, DialCallSid: outcome.leg.sid, ...(outcome.answered ? { DialCallDuration: String(this.durationSeconds(outcome.leg)) } : {}) };
+      dialParams = { DialCallStatus: outcome.status, ...(outcome.leg ? { DialCallSid: outcome.leg.sid } : {}), ...(outcome.leg && outcome.answered ? { DialCallDuration: String(this.durationSeconds(outcome.leg)) } : {}) };
     }
     if (!alive()) return;
     if (node.attrs.action) {
@@ -376,21 +381,31 @@ export class Engine {
     }
   }
 
-  private async dialLegs(call: Call, node: TwimlNode, targets: TwimlNode[]): Promise<{ status: string; leg: Call; answered: boolean }> {
-    const legs = targets.map((target) => {
-      const destination = target.name === 'Client' ? `client:${textOf(target)}` : textOf(target);
+  private async dialLegs(call: Call, node: TwimlNode, targets: TwimlNode[]): Promise<{ status: string; leg: Call | null; answered: boolean }> {
+    const legs: Call[] = [];
+    for (const target of targets) {
+      const identityNode = target.children.find((child) => child.name === 'Identity');
+      const identity = target.name === 'Client' ? textOf(target) || (identityNode ? textOf(identityNode) : '') : '';
+      const destination = target.name === 'Client' ? (identity ? `client:${identity}` : '') : textOf(target);
+      if (!destination) {
+        this.timeline.record('warn', `${this.tag(call)} <${target.name}> has no ${target.name === 'Client' ? 'identity (write it as the text or in <Identity>)' : 'phone number'}; it is not dialled`, { callSid: call.sid });
+        continue;
+      }
       const parsed = this.parseTarget(destination);
+      const customParams = { ...parsed.customParams };
+      for (const parameter of target.children) if (parameter.name === 'Parameter' && parameter.attrs.name) customParams[parameter.attrs.name] = parameter.attrs.value ?? '';
       const leg = this.makeCall({
         kind: parsed.kind,
         to: parsed.to,
-        customParams: parsed.customParams,
+        customParams,
         from: node.attrs.callerId || call.from,
         direction: 'outbound-dial',
         timeoutSec: Number(node.attrs.timeout || 30),
       });
       this.timeline.record('call', `${this.tag(call)} dials ${this.tag(leg)}`, { callSid: leg.sid });
-      return leg;
-    });
+      legs.push(leg);
+    }
+    if (legs.length === 0) return { status: 'failed', leg: null, answered: false };
     const record = recordingFromAttr(node.attrs.record);
     let dialRecording: Recording | null = null;
     const startDialRecording = () => {
@@ -444,7 +459,7 @@ export class Engine {
       const pending: GatherState = { buffer: '', numDigits, finishOnKey, prompting: node.children.length > 0, resolve: finish };
       call.gather = pending;
       const listen = () => {
-        if (call.gather !== pending) return;
+        if (call.gather !== pending || !alive()) return;
         call.waiters.add(wake);
         timer = this.clock.setTimeout(() => finish(null), timeoutMs);
       };
@@ -1038,6 +1053,11 @@ export class Engine {
       if (call.ringTimer) this.clock.clearTimeout(call.ringTimer);
       call.execToken += 1;
       for (const wake of [...call.waiters]) wake();
+      if (call.gather) {
+        const pending = call.gather;
+        call.gather = null;
+        pending.resolve(null);
+      }
     }
   }
 

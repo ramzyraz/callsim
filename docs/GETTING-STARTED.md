@@ -53,7 +53,7 @@ The dashboard has two tabs.
 - **Timeline**: a running log of everything. Click a webhook line to see the exact data sent and the reply. Untick a type to hide it.
 
 **Settings tab** (change anything while it runs, nothing needs a restart)
-- **Runtime settings**: speed (Time scale: `0.1` = ten times faster), how long things take, what happens on decline, credentials.
+- **Runtime settings**: speed (Time scale: `0.1` = ten times faster; reported call durations shrink too, so a 40-second call at `0.05` reports 2 seconds), how long things take, what happens on decline, credentials.
 - **Phones**: add, rename, delete and configure each phone: how it behaves, how long before it answers (a number like `3` or a range like `2-5`), and how long it talks.
 - **Numbers**: the phone numbers callers can dial, and the URL of *your* app that should be told when they ring.
 - **Import / export**: save your whole setup as a file and load it again later.
