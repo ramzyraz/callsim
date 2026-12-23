@@ -3,6 +3,24 @@
   "version": "0.0.1",
   "description": "Stateful Twilio Voice simulator: calls, TwiML execution, conferences, signed webhooks",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ramzyraz/callsim.git",
+    "directory": "packages/twilio"
+  },
+  "bugs": {
+    "url": "https://github.com/ramzyraz/callsim/issues"
+  },
+  "homepage": "https://github.com/ramzyraz/callsim#readme",
+  "keywords": [
+    "twilio",
+    "simulator",
+    "mock",
+    "testing",
+    "telephony",
+    "twiml",
+    "webhooks"
+  ],
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

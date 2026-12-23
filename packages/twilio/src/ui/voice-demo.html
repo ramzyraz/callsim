@@ -56,7 +56,7 @@
     try { await device.register(); } catch (e) { log('register failed: ' + e.message); }
     show();
   };
-  $('ring').onclick = () => control(`/devices/${encodeURIComponent(device.identity)}/ring`, { from: '+4570000001' });
+  $('ring').onclick = () => control(`/devices/${encodeURIComponent(device.identity)}/ring`, { from: '+15550009001' });
   $('accept').onclick = async () => { await call.accept(); show(); };
   $('reject').onclick = () => call.reject();
   $('hang').onclick = () => call.disconnect();
