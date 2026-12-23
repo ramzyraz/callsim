@@ -13,7 +13,7 @@ Your app  ◀──(webhooks: "a call came in")──────   callsim  (pl
 
 ## What you need
 
-- **Node.js 20 or newer.** Check with `node --version`. Install from https://nodejs.org if missing.
+- **Node.js 22 or newer.** Check with `node --version`. Install from https://nodejs.org if missing.
 - **pnpm.** Install with `npm install -g pnpm`.
 
 ## Step 1: Install and build
