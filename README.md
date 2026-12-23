@@ -31,7 +31,7 @@ New here? Start with **[docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)**.
 
 ## Install
 
-Requires Node.js 22 or newer and pnpm.
+Requires Node.js 24 or newer and pnpm.
 
 ```bash
 git clone https://github.com/ramzyraz/callsim.git
