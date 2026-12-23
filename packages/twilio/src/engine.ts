@@ -390,7 +390,7 @@ export class Engine {
       return 'continue';
     }
     const target = node.attrs.action || call.url;
-    if (!target) return 'stop';
+    if (!target) return this.endWithoutDocument(call, 'Gather');
     const parsed = await this.fetchTwiml(call, target, node.attrs.method || 'POST', { Digits: digits }, 'gather-action');
     if (parsed && alive()) await this.runTwiml(call, parsed);
     return 'stop';
@@ -525,10 +525,15 @@ export class Engine {
     };
     if (!alive()) return 'stop';
     const target = node.attrs.action || call.url;
-    if (target) {
-      const parsed = await this.fetchTwiml(call, target, node.attrs.method || 'POST', { ...recordingParams, Digits: 'hangup' }, 'record-action');
-      if (parsed && alive()) await this.runTwiml(call, parsed);
-    }
+    if (!target) return this.endWithoutDocument(call, 'Record');
+    const parsed = await this.fetchTwiml(call, target, node.attrs.method || 'POST', { ...recordingParams, Digits: 'hangup' }, 'record-action');
+    if (parsed && alive()) await this.runTwiml(call, parsed);
+    return 'stop';
+  }
+
+  private async endWithoutDocument(call: Call, verb: string): Promise<'stop'> {
+    this.timeline.record('warn', `${this.tag(call)} <${verb}> has no action and the call has no document URL (inline Twiml); the call ends`);
+    await this.endCall(call, 'completed', `${verb} without action or document URL`);
     return 'stop';
   }
 
@@ -679,6 +684,7 @@ export class Engine {
     this.abortExec(call);
     const parsed = parseTwiml(twiml);
     if (call.ended) return;
+    call.url = null;
     await this.runTwiml(call, parsed);
   }
 

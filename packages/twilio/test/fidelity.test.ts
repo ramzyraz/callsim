@@ -159,6 +159,51 @@ describe('Calls API with inline Twiml', () => {
   });
 });
 
+describe('inline Twiml has no document URL', () => {
+  const warned = () => sim.timeline.entries.some((entry) => JSON.stringify(entry).includes('no document URL'));
+
+  const createInline = async (twiml: string) => {
+    sim.phone('alice', { behavior: 'answer', answerAfterSeconds: 1 });
+    const response = await rest('/Calls.json', { To: 'client:alice', From: NUMBER, Twiml: twiml });
+    const { sid } = (await response.json()) as { sid: string };
+    await sim.waitFor(() => sim.call(sid)?.status === 'in-progress', { message: 'inline call to be answered' });
+    return sid;
+  };
+
+  it('ends a call with a warning when a Record has no action', async () => {
+    const sid = await createInline('<Response><Record maxLength="1"/></Response>');
+    await sim.waitFor(() => sim.call(sid)?.ended, { message: 'call to end' });
+    expect(warned()).toBe(true);
+  });
+
+  it('ends a call with a warning when a Gather without action gets digits', async () => {
+    const sid = await createInline('<Response><Gather numDigits="1" timeout="5"/></Response>');
+    await sim.waitFor(() => sim.engine.pressDigits(sim.engine.calls.get(sid)!, '1'), { message: 'gather to accept input' });
+    await sim.waitFor(() => sim.call(sid)?.ended, { message: 'call to end' });
+    expect(warned()).toBe(true);
+  });
+
+  it('does not post to the old document when updated with inline Twiml', async () => {
+    app.on('/voice', () => '<Response><Pause length="60"/></Response>');
+    const caller = await sim.dial({ from: CALLER, to: NUMBER });
+    await sim.waitFor(() => caller.status === 'in-progress');
+    await rest(`/Calls/${caller.sid}.json`, { Twiml: '<Response><Gather numDigits="1" timeout="5"/></Response>' });
+    await sim.waitFor(() => caller.press('1'), { message: 'gather to accept input' });
+    await sim.waitFor(() => caller.ended, { message: 'call to end' });
+    expect(app.hits('/voice')).toHaveLength(1);
+    expect(warned()).toBe(true);
+  });
+
+  it('keeps a Gather with an explicit action working on an inline call', async () => {
+    app.on('/next', () => '<Response><Hangup/></Response>');
+    const sid = await createInline(`<Response><Gather numDigits="1" timeout="5" action="${app.baseUrl}/next"/></Response>`);
+    await sim.waitFor(() => sim.engine.pressDigits(sim.engine.calls.get(sid)!, '1'));
+    await sim.waitFor(() => sim.call(sid)?.ended);
+    expect(app.hits('/next')[0].params.Digits).toBe('1');
+    expect(warned()).toBe(false);
+  });
+});
+
 describe('reset', () => {
   it('forgets the simulated callers', async () => {
     app.on('/voice', () => '<Response><Pause length="60"/></Response>');
